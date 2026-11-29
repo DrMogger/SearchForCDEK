@@ -1,0 +1,15 @@
+import {hash,now} from './db.mjs';
+import {randomUUID} from 'node:crypto';
+export function initResources(s){s.db.exec(`
+CREATE TABLE IF NOT EXISTS resource_calls(id TEXT PRIMARY KEY,kind TEXT NOT NULL,cache_key TEXT NOT NULL,status TEXT NOT NULL,started_at TEXT NOT NULL,finished_at TEXT,tokens INTEGER,error TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS resource_day ON resource_calls(kind,started_at);
+CREATE TABLE IF NOT EXISTS resource_cache(key TEXT PRIMARY KEY,value TEXT NOT NULL,expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS resource_circuits(kind TEXT PRIMARY KEY,failures INTEGER NOT NULL DEFAULT 0,open_until TEXT);
+`)}
+export function resourceStatus(s){initResources(s);return {limits:s.setting('resource_limits',{search:60,llm:80}),today:s.all("SELECT kind,status,COUNT(*) calls,COALESCE(SUM(tokens),0) tokens FROM resource_calls WHERE started_at>=? GROUP BY kind,status",now().slice(0,10)),circuits:s.all('SELECT * FROM resource_circuits'),note:'Лимиты числа запросов, не обещание стоимости. Неудачные запросы тоже учитываются; тариф зависит от провайдера.'}}
+export async function resourceCall(s,kind,input,execute,{cacheMs=86400000}={}){
+ initResources(s);const key=hash(kind+'|'+JSON.stringify(input));const cached=s.get('SELECT value FROM resource_cache WHERE key=? AND expires_at>?',key,now());if(cached)return JSON.parse(cached.value);
+ const id=randomUUID();s.transaction(()=>{const c=s.get('SELECT * FROM resource_circuits WHERE kind=?',kind);if(c?.open_until&&c.open_until>now())throw new Error('Поставщик временно приостановлен после ошибок; данные сохранены');const limits=s.setting('resource_limits',{search:60,llm:80});const used=s.get('SELECT COUNT(*) n FROM resource_calls WHERE kind=? AND started_at>=?',kind,now().slice(0,10)).n;if(used>=(limits[kind]??0))throw new Error('Достигнут дневной лимит запросов '+kind);s.run("INSERT INTO resource_calls(id,kind,cache_key,status,started_at) VALUES(?,?,?,'running',?)",id,kind,key,now())});
+ try{const result=await execute();s.transaction(()=>{s.run("UPDATE resource_calls SET status='succeeded',finished_at=?,tokens=? WHERE id=?",now(),Number(result?.usage?.total_tokens||result?.usage?.totalTokens)||null,id);s.run('INSERT INTO resource_circuits(kind,failures,open_until) VALUES(?,0,NULL) ON CONFLICT(kind) DO UPDATE SET failures=0,open_until=NULL',kind);if(cacheMs>0)s.run('INSERT INTO resource_cache(key,value,expires_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,expires_at=excluded.expires_at',key,JSON.stringify(result),new Date(Date.now()+cacheMs).toISOString())});return result}
+ catch(e){s.transaction(()=>{s.run("UPDATE resource_calls SET status='failed',finished_at=?,error=? WHERE id=?",now(),String(e.message||'Ошибка').replace(/Bearer\s+\S+/gi,'[redacted]').slice(0,200),id);const failures=(s.get('SELECT failures FROM resource_circuits WHERE kind=?',kind)?.failures||0)+1;s.run('INSERT INTO resource_circuits(kind,failures,open_until) VALUES(?,?,?) ON CONFLICT(kind) DO UPDATE SET failures=excluded.failures,open_until=excluded.open_until',kind,failures,failures>=3?new Date(Date.now()+900000).toISOString():null)});throw e}
+}

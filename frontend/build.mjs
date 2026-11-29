@@ -1,0 +1,1 @@
+import{build}from'esbuild';await build({entryPoints:['frontend/app.jsx'],bundle:true,outfile:'web/app.js',minify:true,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},target:['safari17','chrome120']});

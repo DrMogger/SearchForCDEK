@@ -1,0 +1,2 @@
+import {resolve,dirname} from 'node:path';import {fileURLToPath} from 'node:url';import {openDB,Store} from './db.mjs';import {createBackup} from './maintenance.mjs';
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');const s=new Store(openDB(process.env.DATABASE_PATH||resolve(root,'data/gruzopotok.sqlite')));try{const result=await createBackup(s,process.env.BACKUP_DIRECTORY||resolve(root,'backups'));console.log(JSON.stringify(result))}finally{s.db.close()}

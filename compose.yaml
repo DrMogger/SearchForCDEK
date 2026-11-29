@@ -1,0 +1,20 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      DATABASE_PATH: /app/data/gruzopotok.sqlite
+    ports:
+      - "127.0.0.1:4180:4180"
+    volumes:
+      - gp_data:/app/data
+      - gp_backups:/app/backups
+    init: true
+    mem_limit: 512m
+volumes:
+  gp_data:
+  gp_backups:

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>История обращений</title>
+<style>
+* { box-sizing: border-box }
+body { margin:0; min-height:100dvh; padding:clamp(12px,3vw,32px); background:#f7f8fc; color:#191b20; font:1rem/1.45 system-ui }
+section { container-type:inline-size; background:white; border-radius:20px; padding:clamp(12px,3vw,24px) }
+h1 { margin:0 0 1rem; font-size:1.25rem }
+article { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.8fr); align-items:baseline; gap:.25rem 1rem; padding:.7rem 0 }
+article > * { min-inline-size:0; overflow-wrap:anywhere }
+time { text-align:end; color:#5a606d }
+@container (max-width:36rem) { article { grid-template-columns:minmax(0,1fr) } time { text-align:start } }
+</style>
+<section><h1>Последние обращения</h1>
+<article><strong>Стройинвест</strong><span>Гусеничный экскаватор</span><time>Сегодня, 10:42</time></article>
+<article><strong>СевероВосточноеСтроительноеУправление</strong><span>Экскаватор с гидравлическим быстросъёмным оборудованием</span><time>15 ноября, 09:20</time></article>
+</section></html>
