@@ -1,18 +1,25 @@
-import {loadConnections} from './connections.mjs';
-import {webProspectWorker} from './web-prospecting.mjs';
-import {prospectWorker} from './prospecting.mjs';
-import {mailWorker} from './mail.mjs';
-import {maintenanceWorker} from './maintenance.mjs';
-import {pipelineWorker} from './pipeline.mjs';
-import {discoveryWorker} from './discovery.mjs';
-import {providerWorker} from './providers.mjs';
-import {researchWorker} from './research.mjs';
-import {resolve,dirname} from 'node:path';import {fileURLToPath} from 'node:url';import {existsSync,readFileSync} from 'node:fs';import {openDB,Store} from './db.mjs';import {initSources} from './connectors/catalog.mjs';import {scheduler,runSource} from './worker.mjs';import {createApp} from './http.mjs';import {startSiteScanWorker} from './site-scan.mjs';
-const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-if(existsSync(resolve(root,'.env')))process.loadEnvFile(resolve(root,'.env'));
-const configPath=process.env.CONNECTIONS_PATH||resolve(root,'data','connections.env');loadConnections(configPath,process.env);
-const store=new Store(openDB(process.env.DATABASE_PATH||resolve(root,'data/gruzopotok.sqlite')));initSources(store);
-if(process.argv[2]==='collect'){for(const s of store.all("SELECT id FROM sources WHERE enabled=1")){const result=await runSource(store,s.id);console.log(s.id,JSON.stringify(result))}store.db.close()}else{
- if(!process.env.ADMIN_PASSWORD||process.env.ADMIN_PASSWORD.length<12){console.error('Задайте ADMIN_PASSWORD длиной от 12 символов в .env. См. .env.example');process.exit(1)}
- const app=createApp(store,{webRoot:resolve(root,'web'),configPath});const stopBase=process.env.SCHEDULER_ENABLED==='0'?()=>{}:scheduler(store),stopScans=process.env.SCHEDULER_ENABLED==='0'?()=>{}:startSiteScanWorker(store);const stopResearch=process.env.SCHEDULER_ENABLED==='0'?()=>{}:researchWorker(store);const stopProviders=process.env.SCHEDULER_ENABLED==='0'?()=>{}:providerWorker(store);const stopDiscovery=process.env.SCHEDULER_ENABLED==='0'?()=>{}:discoveryWorker(store);const stopPipeline=process.env.SCHEDULER_ENABLED==='0'?()=>{}:pipelineWorker(store);const stopMaintenance=process.env.SCHEDULER_ENABLED==='0'?()=>{}:maintenanceWorker(store,process.env.BACKUP_DIRECTORY||resolve(root,'backups'));const stopWebProspects=process.env.SCHEDULER_ENABLED==='0'?()=>{}:webProspectWorker(store,process.env);const stopProspects=prospectWorker(store),stopMail=process.env.SCHEDULER_ENABLED==='0'?()=>{}:mailWorker(store,process.env);const stop=()=>{stopWebProspects();stopProspects();stopMail();stopMaintenance();stopBase();stopScans();stopResearch();stopProviders();stopDiscovery();stopPipeline()};const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4180);app.listen(port,host,()=>console.log(`Грузопоток: http://${host}:${port} · SQLite · scheduler=${process.env.SCHEDULER_ENABLED!=='0'}`));for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>{stop();app.close(()=>{store.db.close();process.exit(0)});setTimeout(()=>process.exit(0),3000).unref()})
+import {resolve} from 'node:path';
+import {loadEnvironment} from './runtime/config.mjs';
+import {openDB,Store} from './db.mjs';
+import {initializeApplication} from './runtime/schema.mjs';
+import {migrateArchitecture,backfillArchitecture} from './runtime/migrations.mjs';
+import {startWorker} from './runtime/worker.mjs';
+import {createApp} from './http.mjs';
+import {runSource} from './worker.mjs';
+const {root,configPath}=loadEnvironment(),role=['api','worker','browser-worker'].includes(process.argv[2])?process.argv[2]:process.env.PROCESS_ROLE||'api';
+if(!process.env.DATABASE_URL?.match(/^postgres(?:ql)?:/))throw new Error('Задайте DATABASE_URL PostgreSQL. Для переноса прежней базы: npm run migrate:sqlite');
+if(!['api','worker','browser-worker'].includes(role))throw new Error('PROCESS_ROLE: api | worker | browser-worker');
+process.env.PROCESS_ROLE=role;
+const s=new Store(openDB(process.env.DATABASE_URL));
+try{s.db.request("SELECT pg_advisory_lock(hashtext('gruzopotok-schema'))");initializeApplication(s);migrateArchitecture(s)}finally{s.db.request("SELECT pg_advisory_unlock(hashtext('gruzopotok-schema'))")}
+if(process.argv[2]==='collect'){for(const source of s.all('SELECT id FROM sources WHERE enabled=1'))console.log(source.id,JSON.stringify(await runSource(s,source.id)));s.db.close()}else{
+ let close;
+ if(role==='api'){
+  if(!process.env.ADMIN_PASSWORD||process.env.ADMIN_PASSWORD.length<12)throw new Error('Задайте ADMIN_PASSWORD от 12 символов');
+  const app=createApp(s,{webRoot:resolve(root,'web'),configPath});const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4180);
+  await new Promise((resolve,reject)=>{app.once('error',reject);app.listen(port,host,resolve)});
+  console.log(`Грузопоток: http://${host}:${port} · PostgreSQL · API`);
+  close=()=>new Promise((resolve,reject)=>{app.close(e=>e?reject(e):resolve());app.closeIdleConnections()});
+ }else{close=await startWorker(s,{role,configPath,backupDirectory:process.env.BACKUP_DIRECTORY||resolve(root,'backups')});console.log('Грузопоток: PostgreSQL · '+role)}
+ let stopping=false;for(const signal of ['SIGTERM','SIGINT'])process.on(signal,async()=>{if(stopping)return;stopping=true;const deadline=setTimeout(()=>process.exit(1),135000);deadline.unref();try{await close();s.db.close();clearTimeout(deadline);process.exit(0)}catch(e){console.error('Shutdown:',e.code||e.name);process.exit(1)}});
 }

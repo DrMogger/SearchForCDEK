@@ -106,7 +106,7 @@ export function deleteDeal(s,id){initCrm(s);const d=requireDeal(s,id);
 export function addActivity(s,id,input){initCrm(s);const d=requireDeal(s,id),kind=String(input.kind||'note');
  if(!activityKinds.some(x=>x[0]===kind))bad('Неизвестный тип записи');
  const body=text(input.text,3000,'Текст записи',true);
- let at=now();if(input.occurred_at!==undefined&&input.occurred_at!==''){const v=String(input.occurred_at),t=Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(v)?v+'T12:00:00':v);if(Number.isNaN(t)||t>Date.now()+60000)bad('Дата записи: не позже сегодня');at=new Date(t).toISOString()}
+ let at=now();if(input.occurred_at!==undefined&&input.occurred_at!==''){const v=String(input.occurred_at),dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(v),t=Date.parse(dateOnly?v+'T12:00:00':v);if(Number.isNaN(t)||(dateOnly?v>today():t>Date.now()+60000))bad('Дата записи: не позже сегодня');at=new Date(dateOnly&&v===today()?Math.min(t,Date.now()):t).toISOString()}
  s.transaction(()=>{
   s.run('INSERT INTO crm_activities(id,deal_id,kind,text,owner,occurred_at,created_at) VALUES(?,?,?,?,?,?,?)',randomUUID(),id,kind,body,text(input.owner,150,'Ответственный')||d.owner,at,now());
   // A logged contact means the deal was touched now, even if the record is backdated.

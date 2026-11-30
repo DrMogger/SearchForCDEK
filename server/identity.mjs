@@ -1,0 +1,1 @@
+export function validINN(value){const n=String(value);if(!/^(\d{10}|\d{12})$/.test(n)||/^0+$/.test(n))return false;const checksum=(weights)=>weights.reduce((sum,w,i)=>sum+w*Number(n[i]),0)%11%10;return n.length===10?checksum([2,4,10,3,5,9,4,6,8])===+n[9]:checksum([7,2,4,10,3,5,9,4,6,8])===+n[10]&&checksum([3,7,2,4,10,3,5,9,4,6,8])===+n[11]}

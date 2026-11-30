@@ -1,20 +1,82 @@
+x-app: &app
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+    args:
+      APP_UID: ${APP_UID:-1000}
+      APP_GID: ${APP_GID:-1000}
+  restart: unless-stopped
+  stop_grace_period: 140s
+  env_file: .env
+  environment: &environment
+    DATABASE_URL: postgresql://${POSTGRES_USER:-gruzopotok}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.architecture}@postgres:5432/${POSTGRES_DB:-gruzopotok}
+    CONNECTIONS_PATH: /app/data/connections.env
+    HOST: 0.0.0.0
+  volumes:
+    - ./data:/app/data
+    - ./backups:/app/backups
+  init: true
+  depends_on:
+    postgres:
+      condition: service_healthy
 services:
-  app:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
+  postgres:
+    image: postgres:17-bookworm
     restart: unless-stopped
-    env_file: .env
     environment:
-      HOST: 0.0.0.0
-      DATABASE_PATH: /app/data/gruzopotok.sqlite
+      POSTGRES_USER: ${POSTGRES_USER:-gruzopotok}
+      POSTGRES_DB: ${POSTGRES_DB:-gruzopotok}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.architecture}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - gp_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api:
+    <<: *app
+    environment:
+      <<: *environment
+      PROCESS_ROLE: api
     ports:
       - "127.0.0.1:4180:4180"
+    mem_limit: 768m
+  worker:
+    <<: *app
+    environment:
+      <<: *environment
+      PROCESS_ROLE: worker
+    mem_limit: 768m
+    healthcheck:
+      test: [CMD, node, server/runtime/health.mjs, worker]
+  browser-worker:
+    <<: *app
+    environment:
+      <<: *environment
+      PROCESS_ROLE: browser-worker
+    command: [node, --max-old-space-size=512, server/index.mjs]
+    security_opt:
+      - seccomp=./deploy/seccomp-chromium.json
+    pids_limit: 192
+    stop_grace_period: 140s
+    mem_limit: 1536m
+    shm_size: 256mb
+    healthcheck:
+      test: [CMD, node, server/runtime/health.mjs, browser-worker]
+  reverse-proxy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-localhost}
+    ports: ["80:80", "443:443"]
     volumes:
-      - gp_data:/app/data
-      - gp_backups:/app/backups
-    init: true
-    mem_limit: 512m
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - gp_caddy:/data
+    depends_on: [api]
 volumes:
-  gp_data:
-  gp_backups:
+  gp_postgres:
+  gp_caddy:

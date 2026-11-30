@@ -1,3 +1,4 @@
+import {createDeal,addActivity} from '../server/crm.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openDB,Store} from '../server/db.mjs';
@@ -43,3 +44,5 @@ test('CRM contacts belong to their company; activities are dated records; picker
 test('CRM tables are absent until first use and do not affect the existing export',async t=>{const {s,a,call}=await serve(t);
  assert.equal(s.get("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'crm_%'").n,0);const legacy=await call('/api/export');assert.equal(legacy.status,200);assert.equal(legacy.body.deals.length,0);assert.equal((await call('/api/manager/quality')).status,200);
  await call('/api/crm');assert.equal(s.get("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name LIKE 'crm_%'").n,3);assert.equal(s.get('SELECT customer FROM companies WHERE id=?',a).customer,0)});
+
+test('CRM accepts today before noon and rejects a future day',t=>{const {s,a}=fixture(t);const morning=new Date();morning.setHours(1,10,0,0);t.mock.timers.enable({apis:['Date'],now:morning});const d=createDeal(s,{company_id:a,title:'Утренний звонок',profile_id:'sdek_ecommerce'});assert.doesNotThrow(()=>addActivity(s,d.id,{kind:'call',text:'Звонок сегодня',occurred_at:localDay(morning)}));const tomorrow=new Date(morning);tomorrow.setDate(tomorrow.getDate()+1);assert.throws(()=>addActivity(s,d.id,{kind:'call',text:'Звонок завтра',occurred_at:localDay(tomorrow)}),/не позже сегодня/)});

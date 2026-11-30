@@ -1,3 +1,4 @@
+import {relatedExclusion} from './entity-graph.mjs';
 import {randomUUID} from 'node:crypto';
 import {now,hash} from './db.mjs';
 import {assessDemand,initDemand} from './demand.mjs';
@@ -12,7 +13,7 @@ CREATE TABLE IF NOT EXISTS manager_reviews(id INTEGER PRIMARY KEY,company_id TEX
 `)}
 export function requireCompany(s,id){const c=s.get('SELECT * FROM companies WHERE id=?',id);if(!c)throw new Error('Компания не найдена');return c}
 export function ensureTask(s,c,profile,kind,title,{owner='',due=null}={}){initManager(s);const key=hash(c.id+'|'+profile+'|'+kind);s.run("INSERT INTO manager_tasks(id,company_id,profile_id,kind,title,owner,due,dedupe_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(dedupe_key) DO NOTHING",randomUUID(),c.id,profile,kind,title,owner,due,key,now(),now());return s.get('SELECT * FROM manager_tasks WHERE dedupe_key=?',key)}
-export function suppressed(s,c,contact=null){return !!(c.excluded||c.customer||s.get('SELECT id FROM exclusions WHERE company_id=? OR (inn IS NOT NULL AND inn=?) OR (contact_channel IS NOT NULL AND contact_channel=?) LIMIT 1',c.id,c.inn||'',contact?.value||'')||contact?.opt_out||contact?.state==='rejected')}
+export function suppressed(s,c,contact=null){return !!(c.excluded||c.customer||relatedExclusion(s,c)||s.get('SELECT id FROM exclusions WHERE company_id=? OR (inn IS NOT NULL AND inn=?) OR (contact_channel IS NOT NULL AND contact_channel=?) LIMIT 1',c.id,c.inn||'',contact?.value||'')||contact?.opt_out||contact?.state==='rejected')}
 export function managerBrief(s,id,profile='sdek_ecommerce'){
  initManager(s);const company=requireCompany(s,id),assessment=assessDemand(s,company,profile);
  const contacts=s.all("SELECT cc.*,p.name FROM contact_claims cc LEFT JOIN people p ON p.id=cc.person_id WHERE cc.company_id=? AND cc.state!='rejected' AND cc.opt_out=0 ORDER BY cc.state='verified' DESC,cc.person_id IS NOT NULL DESC,cc.observed_at DESC",id).filter(c=>!suppressed(s,company,c)).map(c=>({...c,stale:Date.now()-Date.parse(c.observed_at)>30*86400000,checks:s.all('SELECT * FROM email_checks WHERE contact_claim_id=? ORDER BY checked_at DESC LIMIT 1',c.id)}));

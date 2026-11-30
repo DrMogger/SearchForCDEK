@@ -1,0 +1,3 @@
+import {hash,now} from './db.mjs';
+export function initRegistryHistory(s){s.db.exec(`CREATE TABLE IF NOT EXISTS registry_snapshots(id TEXT PRIMARY KEY,company_id TEXT NOT NULL REFERENCES companies(id),content_hash TEXT NOT NULL,payload TEXT NOT NULL,source_url TEXT NOT NULL,observed_at TEXT NOT NULL,UNIQUE(company_id,content_hash))`)}
+export function recordRegistrySnapshot(s,companyId,row,url){initRegistryHistory(s);const payload=JSON.stringify(row);s.run('INSERT OR IGNORE INTO registry_snapshots(id,company_id,content_hash,payload,source_url,observed_at) VALUES(?,?,?,?,?,?)',hash(companyId+'|registry_snapshot|'+payload),companyId,hash(payload),payload,url,now())}

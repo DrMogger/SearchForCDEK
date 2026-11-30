@@ -1,0 +1,3 @@
+import {randomUUID} from 'node:crypto';
+export function beginExternal(s,{key,provider,payload}){if(s.db.dialect!=='postgres')return null;const existing=s.get('SELECT * FROM outbox WHERE request_key=?',key);if(existing)throw new Error(existing.state==='succeeded'?'Внешняя операция уже выполнена':'Результат предыдущей внешней операции требует сверки; повтор заблокирован');const id=randomUUID();s.run("INSERT INTO outbox(id,request_key,kind,provider,payload,state,attempts) VALUES(?,?,'external',?,?::jsonb,'sending',1)",id,key,provider,JSON.stringify(payload));return id}
+export function finishExternal(s,id,{state,remote_id=null,error=''}){if(!id)return;s.run('UPDATE outbox SET state=?,remote_id=?,error=?,updated_at=now() WHERE id=?',state,remote_id,error,id)}

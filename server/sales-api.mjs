@@ -1,3 +1,5 @@
+import {queueContactDiscovery} from './contact-discovery.mjs';
+import {interpretProspectQuery} from './prospect-ai.mjs';
 import {connectionView,saveConnection} from './connections.mjs';
 import {initWebProspecting,queueWebProspecting} from './web-prospecting.mjs';
 import {randomUUID} from 'node:crypto';
@@ -10,6 +12,8 @@ const ok=(body,status=200)=>({body,status}),bad=(message,status=400)=>{throw Obj
 export function initSales(s){initProspecting(s);initMail(s);initWebProspecting(s)}
 export async function salesAPI(s,p,method,data,url,env,actor,{configPath}={}){
  const connectionMatch=p.match(/^\/api\/connections\/([^/]+)$/);if(connectionMatch){if(actor.role!=='admin')bad('Подключениями управляет администратор',403);if(method==='GET'){const view=connectionView(connectionMatch[1],env,configPath);return view?ok(view):ok({error:'Для этого сервиса нет формы подключения'},404)}if(method==='PUT')return ok(saveConnection(s,connectionMatch[1],data,env,configPath))}
+ const enrichMatch=p.match(/^\/api\/prospecting\/companies\/([^/]+)\/enrich$/);if(enrichMatch&&method==='POST'){const job=queueContactDiscovery(s,enrichMatch[1],{force:true});if(!job)bad('Компания исключена из привлечения или не найдена',409);return ok(job,202)}
+ if(p==='/api/prospecting/interpret'&&method==='POST')return ok(await interpretProspectQuery(s,data,env));
  if(p==='/api/me'&&method==='GET')return ok(actor);
  if(p==='/api/team'&&method==='GET')return ok({items:s.all('SELECT * FROM app_users ORDER BY name').map(safeUser),current:actor});
  if(p==='/api/team'&&method==='POST')return ok(createUser(s,data),201);

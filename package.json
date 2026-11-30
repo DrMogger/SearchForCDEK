@@ -1,34 +1,44 @@
 {
   "name": "gruzopotok-service",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server/index.mjs",
+    "start": "node server/runtime/local.mjs",
     "collect": "node server/index.mjs collect",
-    "test": "node --test tests/service.test.mjs tests/research.test.mjs tests/providers.test.mjs tests/discovery.test.mjs tests/manager.test.mjs tests/web.test.mjs tests/crm.test.mjs tests/crm-web.test.mjs tests/sales.test.mjs tests/sales-web.test.mjs tests/checko.test.mjs",
+    "test": "node --test tests/service.test.mjs tests/research.test.mjs tests/providers.test.mjs tests/discovery.test.mjs tests/manager.test.mjs tests/web.test.mjs tests/crm.test.mjs tests/crm-web.test.mjs tests/sales.test.mjs tests/sales-web.test.mjs tests/checko.test.mjs tests/architecture.test.mjs tests/browser-worker.test.mjs tests/postgres-tools.test.mjs tests/prospect-workspace.test.mjs tests/prospect-ui.test.mjs",
     "test:prototype": "node --test tests/app.test.mjs",
     "backup": "node server/backup.mjs",
     "setup": "node server/setup.mjs",
-    "build": "node frontend/build.mjs"
+    "build": "node frontend/build.mjs",
+    "start:api": "node server/index.mjs api",
+    "start:worker": "node server/index.mjs worker",
+    "start:browser": "node server/index.mjs browser-worker",
+    "migrate:sqlite": "node server/runtime/migrate-sqlite.mjs",
+    "test:architecture": "node --test tests/architecture.test.mjs tests/browser-worker.test.mjs tests/postgres-tools.test.mjs",
+    "infra:up": "docker compose --env-file .env.architecture up -d postgres",
+    "start:docker": "docker compose --env-file .env.architecture up -d --build"
   },
   "dependencies": {
     "@ui-sdk/react": "^0.1.0-beta.17",
     "imapflow": "^2.12.2",
     "jsdom": "26.1.0",
+    "jsonrepair": "^3.15.0",
     "lucide-react": "^1.82.0",
     "mailparser": "^3.15.0",
     "nodemailer": "^10.6.1",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.40.0",
+    "playwright": "^1.65.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.2"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "fontkit": "^3.0.0",
-    "playwright": "^1.65.1"
+    "fontkit": "^3.0.0"
   }
 }

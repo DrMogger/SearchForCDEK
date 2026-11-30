@@ -15,7 +15,7 @@ test('CRM board: create a deal, log history, add a contact, win it, start a deal
  t.after(async()=>{await browser.close();await new Promise(r=>server.close(r));store.db.close();rmSync(dir,{recursive:true,force:true})});
  const origin='http://127.0.0.1:'+server.address().port;
  const sheet=title=>page.getByRole('dialog').filter({has:page.getByRole('heading',{name:title,exact:true})}),toast=text=>page.locator('.toast').filter({hasText:text}),company=name=>store.get('SELECT id FROM companies WHERE name=?',name).id;
- await page.goto(origin);await page.getByLabel('Пароль',{exact:true}).fill('test-only-password-123');await page.getByRole('button',{name:'Войти',exact:true}).click();await page.getByRole('heading',{name:'Компании',exact:true}).waitFor();
+ await page.goto(origin);await page.getByLabel('Пароль',{exact:true}).fill('test-only-password-123');await page.getByRole('button',{name:'Войти',exact:true}).click();await page.getByRole('heading',{name:'База компаний',exact:true}).waitFor();
  await page.goto(origin+'/#crm');await page.locator('.skeleton').waitFor({state:'hidden'});
  assert.equal(await page.locator('h1').innerText(),'CRM');assert.match(await page.locator('.empty').innerText(),/Сделок пока нет/);
  // A new deal starts from a company picked in the form.
